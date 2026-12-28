@@ -1,0 +1,221 @@
+name: FW Android arm64
+run-name: FW Android release · ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [fw]
+    paths: ['fw/**', '.github/workflows/fw.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: fw-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.repository == 'KFzZ/FlClash' && github.event.repository.private && github.ref == 'refs/heads/fw'
+    name: FW · analyze, build, verify and gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      sha: ${{ steps.lock.outputs.commit }}
+      official: ${{ steps.release.outputs.official }}
+      stage: ${{ steps.stage.outputs.stage }}
+      sized: ${{ steps.final.outputs.metrics }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout only FW overlay at the triggering SHA
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: /fw/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Resolve chen08209/FlClash latest published stable release
+        id: release
+        run: python3 fw/upstream.py select
+
+      - name: Checkout ${{ steps.release.outputs.tag }} with pinned submodules
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.release.outputs.repo }}
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Record upstream commit and build pins; copy FW overlay
+        id: lock
+        working-directory: upstream
+        run: |
+          python3 ../fw/upstream.py lock
+          cp -R ../fw ./fw
+
+      - name: Prepare overlay dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --disable-pip-version-check PyYAML Pillow CairoSVG fonttools
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
+      - name: apply.py · original Prism components, VPN and local profile
+        id: patch
+        working-directory: upstream
+        run: python fw/apply.py
+
+      - name: Verify three input forms and failure cases with synthetic data
+        working-directory: upstream
+        run: python fw/test_network.py
+
+      - name: network.py · validate private node and Concord routing
+        id: node
+        working-directory: upstream
+        env:
+          FW_PROXIES: ${{ secrets.FW_PROXIES }}
+          FW_REALITY_HYBRID: ${{ vars.FW_REALITY_HYBRID }}
+        run: |
+          if [[ -z "${FW_PROXIES//[[:space:]]/}" ]]; then
+            echo 'reason=missing FW_PROXIES' >> "$GITHUB_OUTPUT"
+            echo '::error::Missing required repository secret FW_PROXIES'
+            exit 1
+          fi
+          python fw/network.py
+
+      - name: brand.py · FW identity and supplied SVG
+        id: brand
+        working-directory: upstream
+        run: python fw/brand.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.lock.outputs.GO_VERSION }}
+          cache: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.lock.outputs.FLUTTER_VERSION }}
+          cache: false
+      - name: Install upstream Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ steps.lock.outputs.NDK_VERSION }}
+          add-to-path: true
+          link-to-sdk: true
+
+      - name: Prepare Rust, pinned CA bundle and Android tools
+        id: deps
+        working-directory: upstream
+        env:
+          CA_BUNDLE: ${{ steps.lock.outputs.CA_BUNDLE }}
+          CA_SHA: ${{ steps.lock.outputs.CA_BUNDLE_SHA256 }}
+        run: |
+          set -euo pipefail
+          echo "ANDROID_NDK_HOME=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | grep -E '/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          test -x "$bt/apksigner" && test -x "$bt/zipalign" && test -x "$bt/aapt"
+          echo "$bt" >> "$GITHUB_PATH"
+          (cd concord && rustc --version && cargo --version)
+          curl --retry 3 -fsSL "https://curl.se/ca/$CA_BUNDLE" -o concord/assets/ca-certificates.crt
+          echo "$CA_SHA  concord/assets/ca-certificates.crt" | sha256sum -c -
+          flutter --version
+          flutter pub get
+          git diff --exit-code -- lib/providers/actions/usage.dart lib/providers/usage.dart lib/views/usage lib/database/usage.dart android/app/src/main/kotlin/com/follow/clash/UsageCollector.kt
+
+      - name: Dart analyzer (fail on errors)
+        id: analyze
+        working-directory: upstream
+        run: dart analyze --no-fatal-warnings
+
+      - name: Configure release signing
+        working-directory: upstream
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash fw/sign.sh
+
+      - name: Build release for arm64 only and verify signed APK
+        id: build
+        working-directory: upstream
+        run: bash fw/build.sh
+
+      - name: Fetch matching official APK and verify release digest
+        id: official
+        working-directory: upstream
+        run: python fw/upstream.py download
+
+      - name: Compare signed files and identical packaging controls
+        id: size
+        working-directory: upstream
+        run: python fw/apk.py first
+
+      - name: On oversize, reduce font overhead, rebuild and repeat every gate
+        id: retry
+        if: steps.size.outputs.passed == 'false'
+        working-directory: upstream
+        run: |
+          python fw/trim.py
+          bash fw/build.sh
+          python fw/apk.py retry
+
+      - name: Enforce both byte budgets before upload
+        id: final
+        env:
+          A: ${{ steps.retry.outputs.official || steps.size.outputs.official }}
+          B: ${{ steps.retry.outputs.fw || steps.size.outputs.fw }}
+          D: ${{ steps.retry.outputs.delta || steps.size.outputs.delta }}
+          P: ${{ steps.retry.outputs.pct || steps.size.outputs.pct }}
+          C: ${{ steps.retry.outputs.control || steps.size.outputs.control }}
+          HASH: ${{ steps.retry.outputs.apk_sha256 || steps.size.outputs.apk_sha256 }}
+          PASS: ${{ steps.retry.outputs.passed || steps.size.outputs.passed }}
+        run: |
+          echo "metrics=official $A FW $B diff $D bytes ($P) paired $C" >> "$GITHUB_OUTPUT"
+          [[ "$PASS" == true && $A -gt 0 && $B -gt 0 && $D -le 0 && $C -le 0 ]] || { echo '::error::Size budget failed; see per-file deltas. No APK will be uploaded.'; exit 1; }
+          echo "$HASH  $RUNNER_TEMP/FW-arm64.apk" | sha256sum -c -
+
+      - name: Upload measurement and provenance files only
+        if: always() && steps.lock.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FW-report-${{ steps.release.outputs.tag }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload gated private FW arm64 APK
+        id: upload
+        if: success() && steps.final.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FW-91-arm64-${{ steps.release.outputs.tag }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/FW-arm64.apk
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Record result stage and discard transient signing and profile files
+        id: stage
+        if: always()
+        env:
+          STAGE: ${{ steps.node.outputs.reason || (steps.patch.outcome == 'failure' && 'apply') || (steps.node.outcome == 'failure' && 'network') || (steps.brand.outcome == 'failure' && 'brand') || (steps.analyze.outcome == 'failure' && 'analyze') || (steps.build.outcome == 'failure' && 'build or verify') || (steps.size.outcome == 'failure' && 'compare') || (steps.retry.outcome == 'failure' && 'rebuild') || (steps.final.outcome == 'failure' && 'oversize') || (steps.upload.outcome == 'success' && 'uploaded') || 'setup or dependency' }}
+        run: |
+          echo "stage=$STAGE" >> "$GITHUB_OUTPUT"
+          rm -f upstream/android/app/keystore.jks upstream/android/local.properties upstream/assets/data/fw.yaml
+          rm -f "$RUNNER_TEMP"/{fw-control,fw-raw,fw-aligned,FW-arm64}.apk
+
+  result:
+    if: always() && needs.android.result != 'skipped'
+    needs: android
+    runs-on: ubuntu-latest
+    permissions: {}
+    name: ${{ needs.android.result }} · ${{ needs.android.outputs.stage }} · ${{ needs.android.outputs.tag }} ${{ needs.android.outputs.sha }} · ref ${{ needs.android.outputs.official }} · ${{ needs.android.outputs.sized }} · artifact ${{ needs.android.outputs.artifact }}
+    steps:
+      - run: test '${{ needs.android.result }}' = success
