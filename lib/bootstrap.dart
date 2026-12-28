@@ -13,7 +13,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/disclaimer.dart';
+import 'package:fl_clash/ui/ui.dart' show BannerLevel;
 import 'package:fl_clash/views/navigation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
@@ -159,8 +159,6 @@ class Bootstrap {
 
   Future<void> _initApp() async {
     unawaited(_container.read(systemActionProvider.notifier).updateTray());
-    unawaited(_container.read(updateActionProvider.notifier).settle());
-    unawaited(_container.read(updateActionProvider.notifier).checkUpdate());
     unawaited(
       autoLaunch?.updateStatus(_container.read(appSettingProvider).autoLaunch),
     );
@@ -170,9 +168,6 @@ class Bootstrap {
       unawaited(window?.hide());
     }
     await _handleFailedPreference();
-    if (!await _handlerDisclaimer()) {
-      return;
-    }
     await _showCrashRecoveryTip();
     if (_resetMixedPort case final value?) {
       dialogs.showMixedPortReset(
@@ -184,14 +179,16 @@ class Bootstrap {
     await _container.read(coreActionProvider.notifier).startCore();
     try {
       if (!_bootDecision.isDegraded) {
-        await _container.read(setupActionProvider.notifier).initStatus();
+        try {
+          await _prepareFw();
+          await _container.read(setupActionProvider.notifier).initStatus();
+        } catch (_) {
+          dialogs.showBanner('FW 配置或核心初始化失败，请检查节点。', level: BannerLevel.error);
+        }
       }
     } finally {
       // The screens hold their loading state until this, failed start or not.
       _container.read(initProvider.notifier).value = true;
-    }
-    if (!_bootDecision.isDegraded) {
-      unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
     }
     await bootGuard.markRunning();
     unawaited(_container.read(locationPermissionsProvider.notifier).refresh());
@@ -241,34 +238,31 @@ class Bootstrap {
     await _container.read(systemActionProvider.notifier).handleExit(false);
   }
 
-  /// Unattended desktop installs, such as a container nobody watches, accept
-  /// up front: the core only starts after the disclaimer is accepted.
-  bool get _isDisclaimerAcceptedByEnvironment =>
-      system.isDesktop &&
-      Platform.environment['FLCLASH_ACCEPT_DISCLAIMER'] == '1';
-
-  /// Android's exit only finishes the activity, so Dart keeps running after
-  /// [SystemAction.handleExit] returns and must not go on to start the app.
-  Future<bool> _handlerDisclaimer() async {
-    final acceptedVersion = _container.read(
-      appSettingProvider.select((state) => state.acceptedDisclaimerVersion),
-    );
-    if (acceptedVersion >= disclaimerVersion) {
-      return true;
+  Future<void> _prepareFw() async {
+    final profiles = await database.profilesDao.query().get();
+    final existing = profiles.where((item) => item.label == 'FW');
+    final Profile selected;
+    if (existing.isNotEmpty) {
+      selected = existing.first;
+      if (selected.type != ProfileType.file || selected.url.isNotEmpty) {
+        throw StateError('FW profile name already in use');
+      }
+    } else {
+      final asset = await rootBundle.load('assets/data/fw.yaml');
+      final profile = Profile.normal(label: 'FW').copyWith(autoUpdate: false);
+      selected = await profile.saveFile(
+        asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes),
+        validate: (path, _) => _container.read(coreHandlerProvider).validateConfig(path),
+      );
+      await database.into(database.profiles).insert(selected.toCompanion());
+      _container.read(profilesProvider.notifier).reorder(
+        await database.profilesDao.query().get(),
+      );
     }
-    final isDisclaimerAccepted =
-        _isDisclaimerAcceptedByEnvironment || await requestDisclaimerConsent();
-    if (!isDisclaimerAccepted) {
-      await _container.read(systemActionProvider.notifier).handleExit();
-      return false;
+    if (!await (await selected.file).exists()) {
+      throw StateError('FW profile file missing');
     }
-    _container
-        .read(appSettingProvider.notifier)
-        .update(
-          (state) =>
-              state.copyWith(acceptedDisclaimerVersion: disclaimerVersion),
-        );
-    return true;
+    _container.read(currentProfileIdProvider.notifier).value = selected.id;
   }
 }
 

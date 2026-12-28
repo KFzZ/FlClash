@@ -172,7 +172,9 @@ class StatusCardHeader extends StatelessWidget {
         : (appLocalizations.notRunning, DashboardChipTone.idle);
     return DashboardCardHeader(
       glyph: AppGlyphs.status,
-      title: appLocalizations.status,
+      title: Localizations.localeOf(context).languageCode == 'zh'
+          ? '当前状态'
+          : appLocalizations.status,
       leading: [DashboardChip(label: label, tone: tone, dot: running)],
       scalesDown: true,
     );

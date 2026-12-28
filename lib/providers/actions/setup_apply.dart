@@ -378,7 +378,10 @@ class SetupConfigApplier {
     required FutureOr Function() onUnchanged,
     CoreRestart? restart,
   }) async {
-    final profile = await _refreshCurrentProfile();
+    final profile = _ref.read(currentProfileProvider) ?? _recoverMissing();
+    if (profile == null || profile.label != 'FW' || profile.type != ProfileType.file || profile.url.isNotEmpty) {
+      throw StateError('FW 配置不可用');
+    }
     commonPrint.log('setup ===> ${profile?.realLabel}');
     final DesktopCoreSession? session;
     switch (await _admit(restart)) {
