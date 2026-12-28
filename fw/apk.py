@@ -27,7 +27,7 @@ ABI = 'lib/arm64-v8a/'
 FLUTTER = 'assets/flutter_assets/'
 DATA = FLUTTER + 'assets/data/'
 SIG = re.compile(r'META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|MANIFEST.MF)$', re.I)
-SO = ['libconcord.so', 'libcore_jni.so', 'libflutter.so', 'libapp.so']
+SO = ['libconcord.so', 'libconcord_tsnet.so', 'libcore_jni.so', 'libflutter.so', 'libapp.so']
 
 
 def run(*args):
@@ -49,6 +49,12 @@ def pixels(blob):
 
 def verify_package(path, official=False):
     sigs = verify_signature(path)
+    if not official:
+        certs = run('apksigner', 'verify', '--print-certs', path)
+        digest = re.search(r'certificate SHA-256 digest: ([a-fA-F0-9]{64})', certs)
+        check(digest, 'Missing FW signing certificate digest')
+        (REPORT / 'certificate.txt').write_text(digest[1] + '\n')
+        print('FW signing certificate SHA-256:', digest[1])
     badging = run('aapt', 'dump', 'badging', path)
     package = 'com.follow.clash' if official else 'com.fw.proxy'
     version = LOCK['tag'][1:] if official else '91'
@@ -75,6 +81,7 @@ def verify_package(path, official=False):
         for name in ['GEOIP.metadb', 'GEOSITE.dat']:
             check(z.read(DATA + name) == (ASSET.parent / name).read_bytes(), 'Geo asset differs from tag: ' + name)
         if not official:
+            check(ABI + 'libbarhopper_v3.so' not in libs, 'Removed scanner is still bundled')
             content = z.read(DATA + 'fw.yaml')
             check(content == ASSET.read_bytes(), 'FW asset differs from verified input')
             try:

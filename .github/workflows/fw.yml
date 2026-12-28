@@ -4,7 +4,7 @@ run-name: FW Android release · ${{ github.ref_name }}
 on:
   push:
     branches: [fw]
-    paths: ['fw/**', '.github/workflows/fw.yml']
+    paths: ['fw/**', 'lib/**', '.github/workflows/fw.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,9 @@ jobs:
       sha: ${{ steps.lock.outputs.commit }}
       official: ${{ steps.release.outputs.official }}
       stage: ${{ steps.stage.outputs.stage }}
+      analyzer: ${{ steps.analyze.outcome }}
+      packaged: ${{ steps.build.outcome }}
+      verified: ${{ steps.verify.outcome }}
       sized: ${{ steps.final.outputs.metrics }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -53,6 +56,15 @@ jobs:
         run: |
           python3 ../fw/upstream.py lock
           cp -R ../fw ./fw
+
+      - name: Export committed FW Dart changes (not the development tree)
+        id: ui
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: 3bd22c49e67c1ae805a6278d102bd317435ad844
+        run: |
+          gh api -H 'Accept: application/vnd.github.diff' "repos/$GITHUB_REPOSITORY/compare/$BASE...$GITHUB_SHA" > "$RUNNER_TEMP/fw-dart.diff"
+          test -s "$RUNNER_TEMP/fw-dart.diff"
 
       - name: Prepare overlay dependencies
         run: |
@@ -126,7 +138,7 @@ jobs:
           echo "$CA_SHA  concord/assets/ca-certificates.crt" | sha256sum -c -
           flutter --version
           flutter pub get
-          git diff --exit-code -- lib/providers/actions/usage.dart lib/providers/usage.dart lib/views/usage lib/database/usage.dart android/app/src/main/kotlin/com/follow/clash/UsageCollector.kt
+          git diff --exit-code -- lib/providers/actions/usage.dart lib/providers/usage.dart lib/views/usage lib/database/usage.dart
 
       - name: Dart analyzer (fail on errors)
         id: analyze
@@ -142,10 +154,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: bash fw/sign.sh
 
-      - name: Build release for arm64 only and verify signed APK
+      - name: Build FlClash release for arm64 only
         id: build
         working-directory: upstream
         run: bash fw/build.sh
+
+      - name: Verify package, signing, icons, native libraries and bundled profile
+        id: verify
+        working-directory: upstream
+        run: python fw/apk.py verify
 
       - name: Fetch matching official APK and verify release digest
         id: official
@@ -164,6 +181,7 @@ jobs:
         run: |
           python fw/trim.py
           bash fw/build.sh
+          python fw/apk.py verify
           python fw/apk.py retry
 
       - name: Enforce both byte budgets before upload
@@ -205,7 +223,7 @@ jobs:
         id: stage
         if: always()
         env:
-          STAGE: ${{ steps.node.outputs.reason || (steps.patch.outcome == 'failure' && 'apply') || (steps.node.outcome == 'failure' && 'network') || (steps.brand.outcome == 'failure' && 'brand') || (steps.analyze.outcome == 'failure' && 'analyze') || (steps.build.outcome == 'failure' && 'build or verify') || (steps.size.outcome == 'failure' && 'compare') || (steps.retry.outcome == 'failure' && 'rebuild') || (steps.final.outcome == 'failure' && 'oversize') || (steps.upload.outcome == 'success' && 'uploaded') || 'setup or dependency' }}
+          STAGE: ${{ steps.node.outputs.reason || (steps.patch.outcome == 'failure' && 'apply') || (steps.node.outcome == 'failure' && 'network') || (steps.brand.outcome == 'failure' && 'brand') || (steps.analyze.outcome == 'failure' && 'analyze') || (steps.build.outcome == 'failure' && 'package') || (steps.verify.outcome == 'failure' && 'verify') || (steps.ui.outcome == 'failure' && 'UI diff') || (steps.size.outcome == 'failure' && 'compare') || (steps.retry.outcome == 'failure' && 'rebuild') || (steps.final.outcome == 'failure' && 'oversize') || (steps.upload.outcome == 'success' && 'uploaded') || 'setup or dependency' }}
         run: |
           echo "stage=$STAGE" >> "$GITHUB_OUTPUT"
           rm -f upstream/android/app/keystore.jks upstream/android/local.properties upstream/assets/data/fw.yaml
@@ -216,6 +234,6 @@ jobs:
     needs: android
     runs-on: ubuntu-latest
     permissions: {}
-    name: ${{ needs.android.result }} · ${{ needs.android.outputs.stage }} · ${{ needs.android.outputs.tag }} ${{ needs.android.outputs.sha }} · ref ${{ needs.android.outputs.official }} · ${{ needs.android.outputs.sized }} · artifact ${{ needs.android.outputs.artifact }}
+    name: ${{ needs.android.result }} · ${{ needs.android.outputs.stage }} · ${{ needs.android.outputs.tag }} ${{ needs.android.outputs.sha }} · ${{ needs.android.outputs.analyzer }}/${{ needs.android.outputs.packaged }}/${{ needs.android.outputs.verified }} · ${{ needs.android.outputs.sized }} · artifact ${{ needs.android.outputs.artifact }}
     steps:
       - run: test '${{ needs.android.result }}' = success

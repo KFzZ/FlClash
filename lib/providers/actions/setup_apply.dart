@@ -189,19 +189,6 @@ class SetupConfigApplier {
     }
   }
 
-  Future<Profile?> _refreshCurrentProfile() async {
-    Profile? current() =>
-        _ref.read(currentProfileProvider) ?? _recoverMissing();
-    final profile = current();
-    if (profile == null) return null;
-    // A refresh failure is surfaced by safeRun; setup keeps the old profile.
-    await globalState.safeRun(
-      () => _ref.read(profilesActionProvider.notifier).restoreFile(profile),
-    );
-    // The profile may have been deleted or edited while its file downloaded.
-    return current();
-  }
-
   /// Returns what the Core took, with a preload that failed beside it.
   Future<({ConfigApplyResult result, (Object, StackTrace)? preloadFailure})>
   _pushToCore({
@@ -382,7 +369,7 @@ class SetupConfigApplier {
     if (profile == null || profile.label != 'FW' || profile.type != ProfileType.file || profile.url.isNotEmpty) {
       throw StateError('FW 配置不可用');
     }
-    commonPrint.log('setup ===> ${profile?.realLabel}');
+    commonPrint.log('setup ===> ${profile.realLabel}');
     final DesktopCoreSession? session;
     switch (await _admit(restart)) {
       case Refused(:final result):
@@ -462,7 +449,7 @@ class SetupConfigApplier {
         }
         // Kept first: what runs after the apply may fail and end the closure.
         handoffFailure = pushed.preloadFailure;
-        _reportIgnoredInbounds(profile?.id, pushed.result.compose?.inbounds);
+        _reportIgnoredInbounds(profile.id, pushed.result.compose?.inbounds);
         await _recordApplied(
           _pushedOf(onceApplied, build, inputs, pushed.result),
           onUpdated: onUpdated,
