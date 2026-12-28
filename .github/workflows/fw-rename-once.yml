@@ -1,0 +1,31 @@
+name: One-time FW branch rename
+on:
+  push:
+    branches: [fw/android-release]
+    paths: [.github/workflows/fw-rename-once.yml]
+permissions:
+  contents: write
+jobs:
+  rename:
+    if: github.repository == 'KFzZ/FlClash' && github.event.before == '4446265374e41cb697f9434d878c0d2059190f68'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Rename this new branch only, without a Git ref prefix conflict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY/branches"
+          old='fw%2Fandroid-release'
+          stage='fw-stage-44462653'
+          [[ "$(gh api "$base/$old" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          gh api -X POST "$base/$old/rename" -f new_name="$stage" --silent
+          for i in {1..20}; do
+            if [[ "$(gh api "$base/$stage" --jq .commit.sha 2>/dev/null || true)" == "$GITHUB_SHA" ]]; then
+              gh api -X POST "$base/$stage/rename" -f new_name=fw --silent
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
