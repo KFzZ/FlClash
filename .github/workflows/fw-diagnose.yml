@@ -1,0 +1,32 @@
+name: Inspect failed FW job metadata
+on:
+  push:
+    branches: [fw]
+    paths: [.github/workflows/fw-diagnose.yml]
+permissions:
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      result: ${{ steps.find.outputs.result }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          job=162101283632
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" > "$RUNNER_TEMP/job.json"
+          jq -e '.run_id == 52404589340 and .head_sha == "da8080bb13e1c802065064f1377eb11a52874291"' "$RUNNER_TEMP/job.json"
+          jq -r '.steps[]|[.name,.conclusion]|@tsv' "$RUNNER_TEMP/job.json" >> "$GITHUB_STEP_SUMMARY"
+          result=$(jq -r '[.steps[]|select(.conclusion == "failure")|.name]|join("; ")' "$RUNNER_TEMP/job.json")
+          echo "result=${result:-runner setup or interrupted}" >> "$GITHUB_OUTPUT"
+  view:
+    needs: stage
+    name: 'Previous FW job failure: ${{ needs.stage.outputs.result }}'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo 'See the summary for all step outcomes.'
