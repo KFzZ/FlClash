@@ -22,7 +22,21 @@ jobs:
           jq -e '.run_id == 52404589340 and .head_sha == "da8080bb13e1c802065064f1377eb11a52874291"' "$RUNNER_TEMP/job.json"
           jq -r '.steps[]|[.name,.conclusion]|@tsv' "$RUNNER_TEMP/job.json" >> "$GITHUB_STEP_SUMMARY"
           result=$(jq -r '[.steps[]|select(.conclusion == "failure")|.name]|join("; ")' "$RUNNER_TEMP/job.json")
-          echo "result=${result:-runner setup or interrupted}" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/fw-log"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          log = (Path(os.environ['RUNNER_TEMP']) / 'fw-log').read_text(errors='replace')
+          lines = []
+          for line in log.splitlines():
+              line = re.sub(r'^\S+Z\s+', '', re.sub(r'\x1b\[[0-9;]*m', '', line)).strip()
+              if re.search(r'(?i)(password|secret|token|private|keystore|[a-f0-9]{16}|[a-z0-9_-]{36}|uuid|@|https?:|FW_PROXIES|--ks|BEGIN |\*\*\*)', line):
+                  continue
+              if re.search(r'(?i)(^e: |^error: |^> |^failure:|^Caused by:|^Execution failed|^What went wrong|^Exception:|^Invalid |^Not aarch64|^APK|^FW-arm64|^Expected exactly|^Missing |^Wrong |^No launcher|^Provider or|^Different ZIP|^Asset|^Command |^Unhandled|^FileNotFoundError|^Gradle task|^Could not |^Failed to|\.dart:\d+:|\.gradle.kts:\d+|^zipalign failed|^aapt failed|^apksigner failed|^lib/|^BadZipFile)', line):
+                  lines.append(line.replace('/home/runner/work/FlClash/FlClash/upstream/', '')[:210])
+          reason = ' | '.join(dict.fromkeys(lines[-8:]))[:230] or 'No matching build diagnostics'
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out: print('result=' + reason, file=out)
+          PY
   view:
     needs: stage
     name: 'Previous FW job failure: ${{ needs.stage.outputs.result }}'
