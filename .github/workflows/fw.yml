@@ -4,7 +4,7 @@ run-name: FW Android release · ${{ github.ref_name }}
 on:
   push:
     branches: [fw]
-    paths-ignore: ["**.md", ".github/workflows/materialize.yml"]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
