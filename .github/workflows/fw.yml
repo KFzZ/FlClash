@@ -150,7 +150,7 @@ jobs:
         id: verify
         run: python fw/apk.py
 
-      - name: Name verified APK with release tag
+      - name: Name verified arm64 APK with release tag
         env:
           TAG: ${{ steps.lock.outputs.tag }}
         run: |
