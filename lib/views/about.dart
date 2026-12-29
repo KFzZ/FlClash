@@ -70,6 +70,30 @@ class AboutView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    Widget buildLeading(Glyph glyph) {
+      return Builder(
+        builder: (context) {
+          final colorScheme = context.colorScheme;
+          return DecoratedBox(
+            decoration: ShapeDecoration(
+              color: context.raisedSurfaceLevel.colorOf(colorScheme),
+              shape: AppShape.md,
+            ),
+            child: SizedBox.square(
+              dimension: 40,
+              child: Center(
+                child: GlyphIcon(
+                  glyph,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
     return Scaffold(
       title: appLocalizations.about,
       body: ListView(
@@ -79,13 +103,18 @@ class AboutView extends ConsumerWidget {
         ),
         children: [
           Center(
-            child: Align(
-              heightFactor: 0.56,
-              widthFactor: 1,
-              child: Image.asset('assets/images/icon.png', width: 96, height: 96),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+                shape: AppShape.all(AppCorner.fit(96.0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Image.asset('assets/images/icon.png', width: 68, height: 68),
+              ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 16),
           Center(
             child: _Pill(
               label: 'GPL-3.0',
@@ -93,19 +122,23 @@ class AboutView extends ConsumerWidget {
               foregroundColor: context.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 260),
-              child: const Text(
+              child: Text(
                 '基于FlClash内置节点的代理客户端，简单易用。',
                 textAlign: TextAlign.center,
                 softWrap: true,
+                style: AppTextStyle.subheadline.of(context).copyWith(
+                  color: context.colorScheme.onSurfaceVariant,
+                  height: 1.5,
+                ),
               ),
             ),
           ),
           const SizedBox(height: 12),
-          _buildMoreSection(context, (glyph) => GlyphIcon(glyph)),
+          _buildMoreSection(context, buildLeading),
         ],
       ),
     );
