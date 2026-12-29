@@ -19,27 +19,14 @@ jobs:
     name: FW · analyze, build, verify and gate
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    outputs:
-      tag: ${{ steps.release.outputs.tag }}
-      sha: ${{ steps.lock.outputs.commit }}
-      official: ${{ steps.release.outputs.official }}
-      stage: ${{ steps.stage.outputs.stage }}
-      analyzer: ${{ steps.analyze.outcome }}
-      packaged: ${{ steps.build.outcome }}
-      verified: ${{ steps.verify.outcome }}
-      sized: ${{ steps.final.outputs.metrics }}
-      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Reclaim hosted runner disk and install space check
         shell: bash
         run: |
           set -euo pipefail
-          df -h "$GITHUB_WORKSPACE"
           sudo rm -rf -- /usr/share/dotnet /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/emulator
           cat > "$RUNNER_TEMP/fw-space.sh" <<'EOF'
           set -euo pipefail
-          df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
-          df -i "$GITHUB_WORKSPACE"
           free=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')
           if (( free < $1 * 1048576 )); then
             echo "::error::Less than $1 GiB available on build volume ($free KiB free)"
@@ -90,7 +77,6 @@ jobs:
           FW_REALITY_HYBRID: ${{ vars.FW_REALITY_HYBRID }}
         run: |
           if [[ -z "${FW_PROXIES//[[:space:]]/}" ]]; then
-            echo 'reason=missing FW_PUBLIC_PROXIES' >> "$GITHUB_OUTPUT"
             echo '::error::Missing public distribution variable FW_PUBLIC_PROXIES'
             exit 1
           fi
@@ -206,12 +192,10 @@ jobs:
           A: ${{ steps.size.outputs.official }}
           B: ${{ steps.size.outputs.fw }}
           D: ${{ steps.size.outputs.delta }}
-          P: ${{ steps.size.outputs.pct }}
           C: ${{ steps.size.outputs.control }}
           HASH: ${{ steps.size.outputs.apk_sha256 }}
           PASS: ${{ steps.size.outputs.passed }}
         run: |
-          echo "metrics=official $A FW $B diff $D bytes ($P) paired $C" >> "$GITHUB_OUTPUT"
           [[ "$PASS" == true && $A -gt 0 && $B -gt 0 && $D -le 0 && $C -le 0 ]] || { echo '::error::Size budget failed; No APK will be uploaded.'; exit 1; }
           echo "$HASH  $RUNNER_TEMP/FW-arm64.apk" | sha256sum -c -
 
@@ -226,16 +210,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Final disk usage
+      - name: Remove temporary signing and profile files
         if: always()
-        run: df -h "$GITHUB_WORKSPACE" && df -i "$GITHUB_WORKSPACE"
-
-      - name: Record result stage and discard transient signing and profile files
-        id: stage
-        if: always()
-        env:
-          STAGE: ${{ steps.node.outputs.reason || (steps.node.outcome == 'failure' && 'network') || (steps.analyze.outcome == 'failure' && 'analyze') || (steps.build.outcome == 'failure' && 'package') || (steps.verify.outcome == 'failure' && 'verify') || (steps.size.outcome == 'failure' && 'compare') || (steps.final.outcome == 'failure' && 'oversize') || (steps.upload.outcome == 'success' && 'uploaded') || 'setup or dependency' }}
         run: |
-          echo "stage=$STAGE" >> "$GITHUB_OUTPUT"
           rm -f android/app/keystore.jks android/local.properties assets/data/fw.yaml
           rm -f "$RUNNER_TEMP"/{fw-control,fw-raw,fw-aligned,FW-arm64}.apk
