@@ -85,12 +85,12 @@ jobs:
       - name: network.py · validate private node and Concord routing
         id: node
         env:
-          FW_PROXIES: ${{ secrets.FW_PROXIES }}
+          FW_PROXIES: ${{ vars.FW_PUBLIC_PROXIES }}
           FW_REALITY_HYBRID: ${{ vars.FW_REALITY_HYBRID }}
         run: |
           if [[ -z "${FW_PROXIES//[[:space:]]/}" ]]; then
             echo 'reason=missing FW_PROXIES' >> "$GITHUB_OUTPUT"
-            echo '::error::Missing required repository secret FW_PROXIES'
+            echo '::error::Missing public distribution variable FW_PUBLIC_PROXIES'
             exit 1
           fi
           python fw/network.py
@@ -210,22 +210,12 @@ jobs:
           PASS: ${{ steps.size.outputs.passed }}
         run: |
           echo "metrics=official $A FW $B diff $D bytes ($P) paired $C" >> "$GITHUB_OUTPUT"
-          [[ "$PASS" == true && $A -gt 0 && $B -gt 0 && $D -le 0 && $C -le 0 ]] || { echo '::error::Size budget failed; see per-file deltas. No APK will be uploaded.'; exit 1; }
+          [[ "$PASS" == true && $A -gt 0 && $B -gt 0 && $D -le 0 && $C -le 0 ]] || { echo '::error::Size budget failed; No APK will be uploaded.'; exit 1; }
           echo "$HASH  $RUNNER_TEMP/FW-arm64.apk" | sha256sum -c -
 
-      - name: Upload measurement and provenance files only
-        if: always() && steps.lock.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: FW-report-${{ steps.release.outputs.tag }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/report/
-          retention-days: 7
-          if-no-files-found: error
-
-      # Public runs verify the APK without publishing bundled nodes.
       - name: Upload signed FW arm64 APK
         id: upload
-        if: success() && steps.final.outcome == 'success' && github.event.repository.private
+        if: success() && steps.final.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: FW-91-arm64-${{ steps.release.outputs.tag }}-${{ github.run_attempt }}

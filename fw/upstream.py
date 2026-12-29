@@ -68,14 +68,9 @@ def lock():
           re.fullmatch('[0-9a-f]{64}', settings['CA_BUNDLE_SHA256']), 'Review CA bundle pin')
     info['pins'] = settings
     info['fw'] = os.environ['GITHUB_SHA']
-    report = ROOT / 'report'
-    report.mkdir(exist_ok=True)
-    (report / 'source.json').write_text(json.dumps(info, indent=2) + '\n')
     record = (f"{info['repo']} {info['tag']} @ {head}\nConcord {info['concord']} · Prism {info['plugins/prism_ui']}\n"
               f"FW {info['fw']}\nOfficial Android arm64: {info['size']} bytes ({info['digest']})")
     print(record)
-    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
-        print('### Release lock\n```\n' + record + '\n```', file=out)
     output(commit=head, core=info['concord'], **settings)
 
 

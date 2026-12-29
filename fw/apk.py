@@ -1,5 +1,4 @@
 """Fail closed on the signed output, then measure raw and paired control copies."""
-import csv
 import hashlib
 import io
 import json
@@ -10,7 +9,6 @@ import struct
 import subprocess
 import sys
 import zipfile
-from collections import Counter
 from pathlib import Path
 
 from PIL import Image
@@ -19,8 +17,7 @@ from network import ASSET, verify
 from patch import check
 
 TMP = Path(os.environ['RUNNER_TEMP'])
-REPORT = TMP / 'report'
-LOCK = json.loads((REPORT / 'source.json').read_text())
+LOCK = json.loads((TMP / 'release.json').read_text())
 FW = TMP / 'FW-arm64.apk'
 REF = TMP / 'official.apk'
 ABI = 'lib/arm64-v8a/'
@@ -56,7 +53,6 @@ def verify_package(path, official=False):
         certs = run('apksigner', 'verify', '--print-certs', path)
         digest = re.search(r'certificate SHA-256 digest: ([a-fA-F0-9]{64})', certs)
         check(digest, 'Missing FW signing certificate digest')
-        (REPORT / 'certificate.txt').write_text(digest[1] + '\n')
         print('FW signing certificate SHA-256:', digest[1])
     badging = run('aapt', 'dump', 'badging', path)
     package = 'com.follow.clash' if official else 'com.fw.proxy'
@@ -107,61 +103,6 @@ def verify_package(path, official=False):
     return sigs
 
 
-def kind(name):
-    if SIG.fullmatch(name):
-        return 'v1 signatures'
-    if name.startswith(ABI) and name.endswith('.so'):
-        return name
-    if re.fullmatch(r'classes\d*\.dex', name):
-        return 'DEX'
-    if name.startswith(FLUTTER):
-        base = name.split('/')[-1].lower()
-        for part in ('geoip', 'geosite', 'asn'):
-            if part in base and base.endswith(('.db', '.mmdb', '.metadb', '.dat', '.mrs', '.bin')):
-                return part.upper()
-        return 'Flutter assets (excluding GEO/ASN)'
-    if name.startswith('res/') or name in ('resources.arsc', 'AndroidManifest.xml'):
-        return 'Android resources'
-    return 'Other entries'
-
-
-def inventory(path):
-    groups = Counter({'ASN': 0, 'GEOIP': 0, 'GEOSITE': 0, 'v1 signatures': 0})
-    files = {}
-    align = block = 0
-    with path.open('rb') as f, zipfile.ZipFile(path) as z:
-        f.seek(z.start_dir - 24)
-        tail = f.read(24)
-        if tail[8:] == b'APK Sig Block 42':
-            block = struct.unpack('<Q', tail[:8])[0] + 8
-            f.seek(z.start_dir - block)
-            check(f.read(8) == tail[:8], 'APK signing block size mismatch')
-        for e in z.infolist():
-            groups[kind(e.filename)] += e.compress_size
-            files[e.filename] = (e.compress_size, e.file_size, e.compress_type)
-            f.seek(e.header_offset + 26)
-            length, extra = struct.unpack('<HH', f.read(4))
-            f.seek(length, 1)
-            buf = f.read(extra)
-            while buf:
-                if not any(buf):
-                    align += len(buf)
-                    break
-                if len(buf) < 4:
-                    break
-                tag, count = struct.unpack('<HH', buf[:4])
-                if tag == 0xd935:
-                    align += count + 4
-                buf = buf[4 + count:]
-    groups['APK signing block (incl. block padding)'] = block
-    groups['ZIP alignment extra / zero padding'] = align
-    total = path.stat().st_size
-    groups['ZIP headers, directory, descriptors and other overhead'] = total - sum(groups.values())
-    check(min(groups.values()) >= 0 and sum(groups.values()) == total, 'Bad ZIP accounting')
-    groups['TOTAL'] = total
-    return groups, files
-
-
 def normalized(src, stem, keystore, env):
     # Measurement only. Never distribute, or sign a third-party binary with the FW key.
     raw, aligned, signed = [TMP / (stem + suffix + '.apk') for suffix in ('-raw', '-aligned', '-control')]
@@ -182,34 +123,9 @@ def normalized(src, stem, keystore, env):
 
 
 def compare(a, b, label):
-    x, xf = inventory(a)
-    y, yf = inventory(b)
-    rows = []
-    for name in sorted(xf.keys() | yf.keys()):
-        left = xf.get(name, (0, 0, '-'))
-        right = yf.get(name, (0, 0, '-'))
-        rows.append([name, left[0], right[0], right[0] - left[0], left[1], right[1], left[2], right[2]])
-    rows.sort(key=lambda row: -row[3])
-    with (REPORT / (label + '.csv')).open('w', newline='') as out:
-        writer = csv.writer(out)
-        writer.writerow(['file', 'official', 'fw', 'delta', 'raw_official', 'raw_fw', 'method_official', 'method_fw'])
-        writer.writerows(rows)
-    delta = y['TOTAL'] - x['TOTAL']
-    percent = f"{100 * delta / x['TOTAL']:+.6f}%"
-    report = [f'### {label} ({percent})', '|ZIP bytes|Official|FW|FW − Official|', '|---|---:|---:|---:|']
-    for key in sorted((x.keys() | y.keys()) - {'TOTAL'}) + ['TOTAL']:
-        report.append(f'|{key}|{x[key]}|{y[key]}|{y[key] - x[key]:+d}|')
-    for title, items in [('Largest increases', rows), ('Largest savings', reversed(rows))]:
-        report.append('\n' + title + ':')
-        chosen = [item for item in items if (item[3] > 0 if title.endswith('increases') else item[3] < 0)]
-        for name, old, new, change, *_ in chosen[:12]:
-            report.append(f'- `{name}` {old} → {new} ({change:+d})')
-    text = '\n'.join(report) + '\n'
-    print(text)
-    (REPORT / (label + '.md')).write_text(text)
-    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
-        print(text, file=out)
-    return {'official': x['TOTAL'], 'fw': y['TOTAL'], 'delta': delta, 'pct': percent}
+    official, fw = a.stat().st_size, b.stat().st_size
+    delta = fw - official
+    return {'official': official, 'fw': fw, 'delta': delta, 'pct': f'{100 * delta / official:+.6f}%'}
 
 
 def measure(attempt):
@@ -233,12 +149,11 @@ def measure(attempt):
     passed = raw['delta'] <= 0 and same['delta'] <= 0
     data = {**raw, 'control': same['delta'], 'passed': str(passed).lower(),
             'apk_sha256': hashlib.sha256(FW.read_bytes()).hexdigest()}
-    (REPORT / 'result.json').write_text(json.dumps(data, indent=2) + '\n')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
         for k, v in data.items():
             print(f'{k}={v}', file=out)
     if not passed:
-        print('::warning::Oversize; see per-entry deltas above. Upload blocked.')
+        print('::warning::Oversize; Upload blocked.')
 
 
 if __name__ == '__main__':
