@@ -78,8 +78,14 @@ class AboutView extends ConsumerWidget {
           bottom: 32 + context.bottomInset,
         ),
         children: [
-          Center(child: Image.asset('assets/images/icon.png', width: 96, height: 96)),
-          const SizedBox(height: 12),
+          Center(
+            child: Align(
+              heightFactor: 0.56,
+              widthFactor: 1,
+              child: Image.asset('assets/images/icon.png', width: 96, height: 96),
+            ),
+          ),
+          const SizedBox(height: 6),
           Center(
             child: _Pill(
               label: 'GPL-3.0',
@@ -88,8 +94,15 @@ class AboutView extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          const Center(
-            child: Text('基于FlClash内置节点的代理客户端，简单易用。'),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: const Text(
+                '基于FlClash内置节点的代理客户端，简单易用。',
+                textAlign: TextAlign.center,
+                softWrap: true,
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           _buildMoreSection(context, (glyph) => GlyphIcon(glyph)),
