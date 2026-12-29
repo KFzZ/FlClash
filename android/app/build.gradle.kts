@@ -33,6 +33,7 @@ android {
     }
 
     defaultConfig {
+        resourceConfigurations.add("zh")
         applicationId = "com.fw.proxy"
         minSdk = flutter.minSdkVersion
         targetSdk = libs.versions.targetSdk.get().toInt()

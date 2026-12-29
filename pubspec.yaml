@@ -78,7 +78,7 @@ dev_dependencies:
   xml: ^7.0.1
 
 flutter:
-  generate: true
+  generate: false
   shaders:
     - shaders/flag_globe.frag
   assets:

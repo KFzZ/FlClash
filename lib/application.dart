@@ -104,9 +104,6 @@ class ApplicationState extends ConsumerState<Application> {
   Widget build(context) {
     return Consumer(
       builder: (_, ref, child) {
-        final locale = ref.watch(
-          appSettingProvider.select((state) => state.locale),
-        );
         final themeProps = ref.watch(themeSettingProvider);
         final textScale = themeProps.textScale;
         final prismApp = PrismApp(
@@ -127,7 +124,7 @@ class ApplicationState extends ConsumerState<Application> {
             );
           },
           title: 'FW',
-          locale: getLocaleForString(locale),
+          locale: const Locale('zh', 'CN'),
           supportedLocales: AppLocalizations.supportedLocales,
           themeMode: themeProps.themeMode,
           theme: watchAppTheme(ref, Brightness.light),
