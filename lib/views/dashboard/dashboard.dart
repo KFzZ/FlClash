@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'layout.dart';
 import 'style.dart';
 import 'widgets/card.dart';
+import 'widgets/outbound_mode.dart' show OutboundModeCard;
 import 'widgets/widgets.dart';
 
 class DashboardView extends ConsumerStatefulWidget {
@@ -80,6 +81,8 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 ),
                 SizedBox(height: gap),
                 const _OnScreen(child: VpnCard()),
+                SizedBox(height: gap),
+                const _OnScreen(child: OutboundModeCard()),
                 SizedBox(height: gap),
                 const _OnScreen(child: _FwProbeCard()),
                 SizedBox(height: gap),

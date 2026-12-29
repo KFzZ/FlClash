@@ -48,6 +48,7 @@ void changeOutboundMode(WidgetRef ref, Mode mode) {
 class OutboundModeCard extends ConsumerWidget {
   const OutboundModeCard({super.key});
 
+  static const _modes = [Mode.rule, Mode.global];
   static const _outer = 26.0;
 
   @override
@@ -78,16 +79,16 @@ class OutboundModeCard extends ConsumerWidget {
           else
             ConnectedButtonGroup(
               children: [
-                for (final (index, item) in Mode.values.indexed)
+                for (final (index, item) in _modes.indexed)
                   Expanded(
                     child: ConnectedButton(
                       selected: item == mode,
                       first: index == 0,
-                      last: index == Mode.values.length - 1,
+                      last: index == _modes.length - 1,
                       outer: _outer,
                       inner: 12,
                       background: tone,
-                      semanticLabel: item.label,
+                      semanticLabel: item == Mode.rule ? '智能分流' : '全局代理',
                       onTap: () => changeOutboundMode(ref, item),
                       builder: (foreground) => SizedBox(
                         height: 52,
@@ -101,7 +102,7 @@ class OutboundModeCard extends ConsumerWidget {
                               color: foreground,
                             ),
                             Text(
-                              item.label,
+                              item == Mode.rule ? '智能分流' : '全局代理',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: style.copyWith(color: foreground),
