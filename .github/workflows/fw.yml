@@ -95,21 +95,7 @@ jobs:
           fi
           python fw/network.py
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: false
-          gradle-home-cache-excludes: |
-            caches/build-cache-*
-            **/configuration-cache/**
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ steps.lock.outputs.GO_VERSION }}
-          cache: true
-          cache-dependency-path: concord/crates/tsnet/go/go.sum
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -122,6 +108,12 @@ jobs:
           ndk-version: ${{ steps.lock.outputs.NDK_VERSION }}
           add-to-path: true
           link-to-sdk: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.lock.outputs.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
 
       - name: Prepare Rust, pinned CA bundle and Android tools
         id: deps
@@ -141,18 +133,6 @@ jobs:
           flutter pub get
           git diff --exit-code -- lib/providers/actions/usage.dart lib/providers/usage.dart lib/views/usage lib/database/usage.dart
 
-      - name: Identify native toolchain
-        id: native
-        run: echo "rust=$(cd concord && rustc -vV | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - name: Cache Concord dependencies and compiler outputs only
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/cache
-            ~/.cargo/registry/index
-            ~/.cargo/git/db
-            concord/target
-          key: fw-arm64-v1-${{ runner.arch }}-${{ steps.native.outputs.rust }}-${{ steps.lock.outputs.NDK_VERSION }}-${{ steps.lock.outputs.core }}-${{ hashFiles('android/core/build.gradle.kts', 'android/core/jni/**', 'fw/release.json') }}
       - name: Check disk before Dart analyzer
         run: bash "$RUNNER_TEMP/fw-space.sh" 6
 
