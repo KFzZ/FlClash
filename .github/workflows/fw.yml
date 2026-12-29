@@ -74,9 +74,10 @@ jobs:
       - name: Prepare verification dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install --disable-pip-version-check PyYAML Pillow
+          "$RUNNER_TEMP/py/bin/pip" install --disable-pip-version-check PyYAML Pillow CairoSVG
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
+      - run: python fw/render_icons.py
       - run: python fw/check_ui.py
 
       - name: Verify three input forms and failure cases with synthetic data

@@ -83,8 +83,45 @@ class AboutView extends ConsumerWidget {
           const Center(
             child: Text('基于FlClash内置节点的代理客户端，简单易用。'),
           ),
+          const SizedBox(height: 8),
+          Center(
+            child: _Pill(
+              label: 'GPL-3.0',
+              color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+              foregroundColor: context.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
           _buildMoreSection(context, (glyph) => GlyphIcon(glyph)),
         ],
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  final String label;
+  final Color color;
+  final Color foregroundColor;
+
+  const _Pill({
+    required this.label,
+    required this.color,
+    required this.foregroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: color, shape: AppShape.full),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Text(
+          label,
+          style: AppTextStyle.caption1
+              .of(context, emphasized: true)
+              .copyWith(color: foregroundColor),
+        ),
       ),
     );
   }
