@@ -80,7 +80,7 @@ class AboutView extends ConsumerWidget {
         children: [
           Center(child: Image.asset('assets/images/icon.png', width: 96, height: 96)),
           const SizedBox(height: 12),
-          const Center(child: Text('FlClash · Concord · GPL-3.0')),
+          const Center(child: Text('基于FlClash内置节点的代理客户端，简单易用。')),
           _buildMoreSection(context, (glyph) => GlyphIcon(glyph)),
         ],
       ),
