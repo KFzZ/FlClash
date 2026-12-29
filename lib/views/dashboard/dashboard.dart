@@ -80,8 +80,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                   child: const _OnScreen(child: StatusCard()),
                 ),
                 SizedBox(height: gap),
-                const _OnScreen(child: VpnCard()),
-                SizedBox(height: gap),
                 const _OnScreen(child: OutboundModeCard()),
                 SizedBox(height: gap),
                 const _OnScreen(child: NetworkSpeedCard()),
