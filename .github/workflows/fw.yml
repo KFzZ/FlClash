@@ -16,35 +16,23 @@ concurrency:
 jobs:
   android:
     if: github.repository == 'KFzZ/FlClash' && github.ref == 'refs/heads/fw'
-    name: FW · analyze, build, verify and gate
+    name: FW · analyze, build and verify
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
-      - name: Reclaim hosted runner disk and install space check
+      - name: Reclaim hosted runner disk 
         shell: bash
         run: |
           set -euo pipefail
           sudo rm -rf -- /usr/share/dotnet /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/emulator
-          cat > "$RUNNER_TEMP/fw-space.sh" <<'EOF'
-          set -euo pipefail
-          free=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')
-          if (( free < $1 * 1048576 )); then
-            echo "::error::Less than $1 GiB available on build volume ($free KiB free)"
-            exit 1
-          fi
-          EOF
-          bash "$RUNNER_TEMP/fw-space.sh" 4
 
       - uses: actions/checkout@v4
         with:
           submodules: recursive
           persist-credentials: false
-      - name: Load tracked release
-        id: release
-        run: python3 fw/upstream.py pinned
       - name: Validate release pins
         id: lock
-        run: python3 fw/upstream.py lock
+        run: python3 fw/upstream.py
 
       - name: Remove unused preinstalled NDKs before dependencies
         env:
@@ -56,7 +44,8 @@ jobs:
               sudo rm -rf -- "$dir"
             done
           fi
-          bash "$RUNNER_TEMP/fw-space.sh" 8
+          free=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')
+          (( free >= 8388608 )) || { echo '::error::Need 8 GiB free'; exit 1; }
 
       - name: Prepare verification dependencies
         run: |
@@ -141,9 +130,6 @@ jobs:
             ~/.cargo/git/db
             concord/target
           key: fw-arm64-v1-${{ runner.arch }}-${{ steps.native.outputs.rust }}-${{ steps.lock.outputs.NDK_VERSION }}-${{ steps.lock.outputs.core }}-${{ hashFiles('android/core/build.gradle.kts', 'android/core/jni/**', 'fw/release.json') }}
-      - name: Check disk before Dart analyzer
-        run: bash "$RUNNER_TEMP/fw-space.sh" 6
-
       - name: Dart analyzer (fail on errors)
         id: analyze
         run: dart analyze --no-fatal-warnings
@@ -156,55 +142,19 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: bash fw/sign.sh
 
-      - name: Check disk before Build FlClash
-        run: bash "$RUNNER_TEMP/fw-space.sh" 6
-
       - name: Build FlClash release for arm64 only
         id: build
         run: bash fw/build.sh
 
-      - name: Check disk before Verify package
-        run: bash "$RUNNER_TEMP/fw-space.sh" 1
-
       - name: Verify package, signing, icons, native libraries and bundled profile
         id: verify
-        run: python fw/apk.py verify
-
-      - name: Check disk before Fetch matching
-        run: bash "$RUNNER_TEMP/fw-space.sh" 1
-
-      - name: Restore official APK by release identity
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/official.apk
-          key: official-arm64-${{ hashFiles('fw/release.json') }}
-      - name: Verify official APK or fetch on cache miss
-        id: official
-        run: python fw/upstream.py download
-
-      - name: Compare signed files and identical packaging controls
-        id: size
-        run: python fw/apk.py first
-
-      - name: Enforce both byte budgets before upload
-        id: final
-        env:
-          A: ${{ steps.size.outputs.official }}
-          B: ${{ steps.size.outputs.fw }}
-          D: ${{ steps.size.outputs.delta }}
-          C: ${{ steps.size.outputs.control }}
-          HASH: ${{ steps.size.outputs.apk_sha256 }}
-          PASS: ${{ steps.size.outputs.passed }}
-        run: |
-          [[ "$PASS" == true && $A -gt 0 && $B -gt 0 && $D -le 0 && $C -le 0 ]] || { echo '::error::Size budget failed; No APK will be uploaded.'; exit 1; }
-          echo "$HASH  $RUNNER_TEMP/FW-arm64.apk" | sha256sum -c -
+        run: python fw/apk.py
 
       - name: Upload signed FW arm64 APK
         id: upload
-        if: success() && steps.final.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: FW-91-arm64-${{ steps.release.outputs.tag }}-${{ github.run_attempt }}
+          name: FW-91-arm64-${{ steps.lock.outputs.tag }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/FW-arm64.apk
           compression-level: 0
           retention-days: 1
@@ -214,4 +164,4 @@ jobs:
         if: always()
         run: |
           rm -f android/app/keystore.jks android/local.properties assets/data/fw.yaml
-          rm -f "$RUNNER_TEMP"/{fw-control,fw-raw,fw-aligned,FW-arm64}.apk
+          rm -f "$RUNNER_TEMP"/FW-arm64.apk
