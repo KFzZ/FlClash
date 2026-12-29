@@ -1,0 +1,42 @@
+name: Materialize FW source once
+on:
+  push:
+    branches: [fw]
+    paths: ['.github/workflows/materialize.yml']
+permissions:
+  contents: write
+jobs:
+  source:
+    if: github.repository == 'KFzZ/FlClash' && github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Commit reviewed source and binary icons without build secrets
+        run: |
+          set -euo pipefail
+          test ! -f fw/release.json
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          pip install Pillow CairoSVG PyYAML
+          python fw/upstream.py select
+          tag=$(jq -r .tag "$RUNNER_TEMP/release.json")
+          repo=$(jq -r .repo "$RUNNER_TEMP/release.json")
+          git fetch --no-tags "https://github.com/$repo.git" "refs/tags/$tag"
+          base=$(git rev-parse 'FETCH_HEAD^{commit}')
+          git diff 3bd22c49e67c1ae805a6278d102bd317435ad844 HEAD -- lib > "$RUNNER_TEMP/fw-dart.diff"
+          git worktree add --detach "$RUNNER_TEMP/src" "$base"
+          cd "$RUNNER_TEMP/src"
+          git restore --source="$GITHUB_SHA" --staged --worktree -- fw .github
+          export PYTHONDONTWRITEBYTECODE=1
+          python fw/apply.py
+          python fw/brand.py
+          jq --arg commit "$base" '. + {commit:$commit}' "$RUNNER_TEMP/release.json" > fw/release.json
+          git add -A -- android lib assets/images pubspec.yaml test fw/release.json
+          git diff --cached --quiet "$GITHUB_SHA" -- .github
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          new=$(git commit-tree "$(git write-tree)" -p "$GITHUB_SHA" -p "$base" -m "Materialize FW sources and icons on $tag ($base)")
+          cd "$GITHUB_WORKSPACE"
+          git push origin "$new:refs/heads/fw"
