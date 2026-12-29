@@ -33,11 +33,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.follow.clash"
+        applicationId = "com.fw.proxy"
         minSdk = flutter.minSdkVersion
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionCode = 78
+        versionName = "91"
     }
 
     signingConfigs {
@@ -69,8 +69,7 @@ android {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             } else {
-                signingConfig = signingConfigs.getByName("debug")
-                applicationIdSuffix = ".dev"
+                error("FW release signing is not configured")
             }
 
             proguardFiles(
@@ -108,4 +107,13 @@ dependencies {
     }
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(78)
+            output.versionName.set("91")
+        }
+    }
 }

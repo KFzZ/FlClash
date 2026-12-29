@@ -62,7 +62,7 @@ internal class UsageCollector(
 
         val spool: UsageSpool by lazy {
             UsageSpool(
-                dir = File(GlobalState.application.noBackupFilesDir, "usage-spool"),
+                dir = File(GlobalState.application.noBackupFilesDir, "usage-fw91-spool"),
                 source = object : UsageSource {
                     override fun take() = UsageBatch(Core.takeUsage(), System.currentTimeMillis())
 

@@ -509,12 +509,6 @@ class ProfilesAction extends _$ProfilesAction {
         );
   }
 
-  Future<void> addProfileFormQrCode() async {
-    final url = await globalState.safeRun(picker.pickerConfigQRCode);
-    if (url == null) return;
-    unawaited(addProfileFromLink(url));
-  }
-
   Future<void> clearEffect(int profileId) async {
     for (final path in [
       await appPath.getProfilePath('$profileId'),

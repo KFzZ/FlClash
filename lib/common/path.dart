@@ -91,7 +91,7 @@ class AppPath {
 
   Future<String> get usageDatabasePath async {
     final mHomeDirPath = await homeDirPath;
-    return join(mHomeDirPath, 'usage.sqlite');
+    return join(mHomeDirPath, 'usage-fw91.sqlite');
   }
 
   Future<String> get tempFilePath async {

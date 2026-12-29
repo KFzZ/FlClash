@@ -2,14 +2,22 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="usage.sqlite" />
+        <exclude domain="file" path="usage-fw91.sqlite" />
         <exclude domain="file" path="usage.sqlite-wal" />
+        <exclude domain="file" path="usage-fw91.sqlite-wal" />
         <exclude domain="file" path="usage.sqlite-shm" />
+        <exclude domain="file" path="usage-fw91.sqlite-shm" />
         <exclude domain="file" path="usage.sqlite-journal" />
+        <exclude domain="file" path="usage-fw91.sqlite-journal" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="usage.sqlite" />
+        <exclude domain="file" path="usage-fw91.sqlite" />
         <exclude domain="file" path="usage.sqlite-wal" />
+        <exclude domain="file" path="usage-fw91.sqlite-wal" />
         <exclude domain="file" path="usage.sqlite-shm" />
+        <exclude domain="file" path="usage-fw91.sqlite-shm" />
         <exclude domain="file" path="usage.sqlite-journal" />
+        <exclude domain="file" path="usage-fw91.sqlite-journal" />
     </device-transfer>
 </data-extraction-rules>

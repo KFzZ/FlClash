@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="file" path="usage.sqlite" />
+    <exclude domain="file" path="usage-fw91.sqlite" />
     <exclude domain="file" path="usage.sqlite-wal" />
+    <exclude domain="file" path="usage-fw91.sqlite-wal" />
     <exclude domain="file" path="usage.sqlite-shm" />
+    <exclude domain="file" path="usage-fw91.sqlite-shm" />
     <exclude domain="file" path="usage.sqlite-journal" />
+    <exclude domain="file" path="usage-fw91.sqlite-journal" />
 </full-backup-content>
