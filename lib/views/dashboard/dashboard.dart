@@ -84,72 +84,11 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 SizedBox(height: gap),
                 const _OnScreen(child: OutboundModeCard()),
                 SizedBox(height: gap),
-                const _OnScreen(child: _FwProbeCard()),
-                SizedBox(height: gap),
                 const _OnScreen(child: NetworkSpeedCard()),
               ],
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-class _FwProbeCard extends ConsumerWidget {
-  const _FwProbeCard();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    const route = 'FwRoute';
-    final l = context.appLocalizations;
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
-    final title = zh ? '代理探测' : 'Proxy probe';
-    final group = ref.watch(groupsProvider).where((g) => g.name == route).firstOrNull;
-    final connected = ref.watch(coreStatusProvider) == CoreStatus.connected;
-    final available = connected && group != null && group.all.isNotEmpty;
-    final pending = available && ref.watch(
-      delayTestPhaseProvider(proxyName: route, testUrl: group?.testUrl),
-    ) != null;
-    final delay = available
-        ? ref.watch(delayProvider(proxyName: route, testUrl: group?.testUrl))
-        : null;
-    final failed = delay != null && delay < 0;
-    final label = !available
-        ? (zh ? '暂不可用' : 'Unavailable')
-        : pending
-        ? l.loading
-        : failed
-        ? l.timeout
-        : delay == null
-        ? l.delayTest
-        : '$delay ms';
-    Future<void> check() async {
-      try {
-        await ref.read(proxiesActionProvider.notifier).delayTestPageGroup(
-          route,
-          matchSearch: false,
-        );
-      } catch (_) {
-        if (context.mounted) {
-          dialogs.showBanner(zh ? '代理探测失败，请重试。' : 'Proxy probe failed.', level: BannerLevel.error);
-        }
-      }
-    }
-    return DashboardCard(
-      semanticLabel: '$title · $label',
-      onTap: available && !pending ? check : null,
-      child: DashboardCardHeader(
-        glyph: AppGlyphs.radar,
-        title: title,
-        trailing: [
-          DashboardChip(
-            label: label,
-            tone: pending || delay == null
-                ? DashboardChipTone.idle
-                : failed ? DashboardChipTone.error : DashboardChipTone.ok,
-          ),
-        ],
       ),
     );
   }

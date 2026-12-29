@@ -173,7 +173,10 @@ class _IpText extends ConsumerWidget {
     final hideIp = ref.watch(
       appSettingProvider.select((state) => state.hideIp),
     );
-    return DashboardFitText(hideIp ? IpQualityText.mask : ip, style: style);
+    final builtIn = ref.watch(currentProfileProvider.select((p) => p?.label == 'FW'));
+    final running = ref.watch(isStartProvider);
+    final label = builtIn && running ? '香港BGP优化' : ip;
+    return DashboardFitText(hideIp ? IpQualityText.mask : label, style: style);
   }
 }
 

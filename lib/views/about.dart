@@ -61,8 +61,8 @@ class AboutView extends ConsumerWidget {
         _buildLinkItem(
           leading: buildLeading(AppGlyphs.send),
           title: 'Telegram',
-          url: 'https://t.me/FlClash',
-          label: 't.me/FlClash',
+          url: 'https://t.me/KFzZ_FKY',
+          label: 't.me/KFzZ_FKY',
         ),
       ],
     );
@@ -81,7 +81,6 @@ class AboutView extends ConsumerWidget {
         children: [
           Center(child: Image.asset('assets/images/icon.png', width: 96, height: 96)),
           const SizedBox(height: 12),
-          const Center(child: Text('FW 91')),
           const Center(child: Text('FlClash · Concord · GPL-3.0')),
           _buildMoreSection(context, (glyph) => GlyphIcon(glyph)),
         ],
