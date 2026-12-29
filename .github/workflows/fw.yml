@@ -222,6 +222,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      # Public runs verify the APK without publishing bundled nodes.
       - name: Upload signed FW arm64 APK
         id: upload
         if: success() && steps.final.outcome == 'success' && github.event.repository.private
