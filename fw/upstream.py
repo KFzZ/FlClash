@@ -82,6 +82,9 @@ def lock():
 def download():
     info = json.loads(META.read_text())
     file = ROOT / 'official.apk'
+    if file.is_file() and file.stat().st_size == info['size'] and 'sha256:' + hashlib.sha256(file.read_bytes()).hexdigest() == info['digest']:
+        print('Verified cached official APK')
+        return
     curl(info['apk'], file)
     check(file.stat().st_size == info['size'] and 'sha256:' + hashlib.sha256(file.read_bytes()).hexdigest()
           == info['digest'], 'Official APK hash or length does not match release metadata')

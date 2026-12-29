@@ -74,7 +74,7 @@ jobs:
       - name: Prepare verification dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install --disable-pip-version-check PyYAML Pillow CairoSVG fonttools
+          "$RUNNER_TEMP/py/bin/pip" install --disable-pip-version-check PyYAML Pillow
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
       - run: python fw/check_ui.py
@@ -101,16 +101,20 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-disabled: true
+          cache-read-only: false
+          gradle-home-cache-excludes: |
+            caches/build-cache-*
+            **/configuration-cache/**
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ steps.lock.outputs.GO_VERSION }}
-          cache: false
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: ${{ steps.lock.outputs.FLUTTER_VERSION }}
-          cache: false
+          cache: true
       - name: Install upstream Android NDK
         id: ndk
         uses: nttld/setup-ndk@v1
@@ -137,6 +141,18 @@ jobs:
           flutter pub get
           git diff --exit-code -- lib/providers/actions/usage.dart lib/providers/usage.dart lib/views/usage lib/database/usage.dart
 
+      - name: Identify native toolchain
+        id: native
+        run: echo "rust=$(cd concord && rustc -vV | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Cache Concord dependencies and compiler outputs only
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+            concord/target
+          key: fw-arm64-v1-${{ runner.arch }}-${{ steps.native.outputs.rust }}-${{ steps.lock.outputs.NDK_VERSION }}-${{ steps.lock.outputs.core }}-${{ hashFiles('android/core/build.gradle.kts', 'android/core/jni/**', 'fw/release.json') }}
       - name: Check disk before Dart analyzer
         run: bash "$RUNNER_TEMP/fw-space.sh" 6
 
@@ -169,7 +185,12 @@ jobs:
       - name: Check disk before Fetch matching
         run: bash "$RUNNER_TEMP/fw-space.sh" 1
 
-      - name: Fetch matching official APK and verify release digest
+      - name: Restore official APK by release identity
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/official.apk
+          key: official-arm64-${{ hashFiles('fw/release.json') }}
+      - name: Verify official APK or fetch on cache miss
         id: official
         run: python fw/upstream.py download
 
@@ -225,12 +246,3 @@ jobs:
           echo "stage=$STAGE" >> "$GITHUB_OUTPUT"
           rm -f android/app/keystore.jks android/local.properties assets/data/fw.yaml
           rm -f "$RUNNER_TEMP"/{fw-control,fw-raw,fw-aligned,FW-arm64}.apk
-
-  result:
-    if: always() && needs.android.result != 'skipped'
-    needs: android
-    runs-on: ubuntu-latest
-    permissions: {}
-    name: ${{ needs.android.result }} · ${{ needs.android.outputs.stage }} · ${{ needs.android.outputs.tag }} ${{ needs.android.outputs.sha }} · ${{ needs.android.outputs.analyzer }}/${{ needs.android.outputs.packaged }}/${{ needs.android.outputs.verified }} · ${{ needs.android.outputs.sized }} · artifact ${{ needs.android.outputs.artifact }}
-    steps:
-      - run: test '${{ needs.android.result }}' = success
