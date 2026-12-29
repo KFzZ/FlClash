@@ -82,7 +82,7 @@ jobs:
       - name: Verify three input forms and failure cases with synthetic data
         run: python fw/test_network.py
 
-      - name: network.py · validate private node and Concord routing
+      - name: network.py · validate public distribution nodes and Concord routing
         id: node
         env:
           FW_PROXIES: ${{ vars.FW_PUBLIC_PROXIES }}
