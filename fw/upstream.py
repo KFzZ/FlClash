@@ -52,13 +52,12 @@ def git(*args):
 
 def lock():
     info = json.loads(META.read_text())
-    head = git('rev-parse', 'HEAD')
-    check(head == git('rev-parse', 'refs/tags/' + info['tag'] + '^{commit}'), 'Not at selected release tag')
-    info['commit'] = head
+    head = info['commit']
+    check(re.fullmatch('[a-f0-9]{40}', head), 'Invalid release SHA')
     for path in ('concord', 'plugins/prism_ui'):
         info[path] = git('-C', path, 'rev-parse', 'HEAD')
         check(info[path] == git('rev-parse', 'HEAD:' + path), 'Submodule revision mismatch: ' + path)
-    check(not Path('fw').exists() and not Path('assets/data/fw.yaml').exists(), 'Refusing to overwrite upstream FW files')
+    check(not Path('assets/data/fw.yaml').exists(), 'Refusing to overwrite upstream FW files')
     text = Path('.github/workflows/build.yaml').read_text()
     settings = {}
     for key in ('FLUTTER_VERSION', 'NDK_VERSION', 'GO_VERSION', 'CA_BUNDLE', 'CA_BUNDLE_SHA256'):
@@ -88,4 +87,10 @@ def download():
           == info['digest'], 'Official APK hash or length does not match release metadata')
 
 
-{'select': select, 'lock': lock, 'download': download}[sys.argv[1]]()
+def pinned():
+    info = json.loads(Path('fw/release.json').read_text())
+    META.write_text(json.dumps(info))
+    output(tag=info['tag'], official=info['size'])
+
+
+{'pinned': pinned, 'select': select, 'lock': lock, 'download': download}[sys.argv[1]]()
