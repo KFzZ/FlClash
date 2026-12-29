@@ -38,7 +38,6 @@ class AboutView extends ConsumerWidget {
   ) {
     final appLocalizations = context.appLocalizations;
     return generateSection(
-      title: appLocalizations.more,
       items: [
         _buildLinkItem(
           leading: buildLeading(AppGlyphs.code),
