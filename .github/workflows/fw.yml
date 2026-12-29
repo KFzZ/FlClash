@@ -89,7 +89,7 @@ jobs:
           FW_REALITY_HYBRID: ${{ vars.FW_REALITY_HYBRID }}
         run: |
           if [[ -z "${FW_PROXIES//[[:space:]]/}" ]]; then
-            echo 'reason=missing FW_PROXIES' >> "$GITHUB_OUTPUT"
+            echo 'reason=missing FW_PUBLIC_PROXIES' >> "$GITHUB_OUTPUT"
             echo '::error::Missing public distribution variable FW_PUBLIC_PROXIES'
             exit 1
           fi
