@@ -44,7 +44,10 @@ def verify_signature(path):
 
 def pixels(blob):
     with Image.open(io.BytesIO(blob)) as im:
-        return im.size, im.convert('RGBA').tobytes()
+        # Ignore RGB under fully transparent pixels, preserving alpha and all visible colors.
+        rgba = im.convert('RGBA')
+        rgba.paste((0, 0, 0, 0), mask=rgba.getchannel('A').point(lambda a: 255 if a == 0 else 0))
+        return im.size, rgba.tobytes()
 
 
 def verify_package(path, official=False):
@@ -99,7 +102,7 @@ def verify_package(path, official=False):
                         continue
                     if raster in expected:
                         expected.remove(raster)
-            check(not expected, 'Missing FW legacy or adaptive icon pixels in packaged Android resources')
+            check(not expected, f'Missing FW icon pixels; unmatched dimensions: {[size for size, _ in expected]}')
     print(path.name, first, sigs, 'arm64-v8a, Concord/JNI, geo data, signature, alignment OK')
     return sigs
 
