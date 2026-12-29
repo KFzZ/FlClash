@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   android:
-    if: github.repository == 'KFzZ/FlClash' && github.event.repository.private && github.ref == 'refs/heads/fw'
+    if: github.repository == 'KFzZ/FlClash' && github.ref == 'refs/heads/fw'
     name: FW · analyze, build, verify and gate
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -30,6 +30,10 @@ jobs:
       sized: ${{ steps.final.outputs.metrics }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
+      - name: Check delivery secret before compiling
+        env:
+          PASSWORD: ${{ secrets.FW_APK_PASSWORD }}
+        run: test -n "$PASSWORD" || { echo '::error::Set FW_APK_PASSWORD'; exit 1; }
       - name: Reclaim hosted runner disk and install space check
         shell: bash
         run: |
@@ -95,7 +99,21 @@ jobs:
           fi
           python fw/network.py
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+          gradle-home-cache-excludes: |
+            caches/build-cache-*
+            **/configuration-cache/**
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.lock.outputs.GO_VERSION }}
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -108,12 +126,6 @@ jobs:
           ndk-version: ${{ steps.lock.outputs.NDK_VERSION }}
           add-to-path: true
           link-to-sdk: true
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ steps.lock.outputs.GO_VERSION }}
-          cache: true
-          cache-dependency-path: concord/crates/tsnet/go/go.sum
 
       - name: Prepare Rust, pinned CA bundle and Android tools
         id: deps
@@ -133,6 +145,18 @@ jobs:
           flutter pub get
           git diff --exit-code -- lib/providers/actions/usage.dart lib/providers/usage.dart lib/views/usage lib/database/usage.dart
 
+      - name: Identify native toolchain
+        id: native
+        run: echo "rust=$(cd concord && rustc -vV | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Cache Concord dependencies and compiler outputs only
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+            concord/target
+          key: fw-arm64-v1-${{ runner.arch }}-${{ steps.native.outputs.rust }}-${{ steps.lock.outputs.NDK_VERSION }}-${{ steps.lock.outputs.core }}-${{ hashFiles('android/core/build.gradle.kts', 'android/core/jni/**', 'fw/release.json') }}
       - name: Check disk before Dart analyzer
         run: bash "$RUNNER_TEMP/fw-space.sh" 6
 
@@ -202,13 +226,20 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Upload gated private FW arm64 APK
+      - name: Encrypt verified APK before artifact upload
+        env:
+          PASSWORD: ${{ secrets.FW_APK_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$PASSWORD" || { echo '::error::Set FW_APK_PASSWORD to encrypt APK'; exit 1; }
+          printf '%s' "$PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --compress-algo none --output "$RUNNER_TEMP/FW-arm64.apk.gpg" "$RUNNER_TEMP/FW-arm64.apk"
+      - name: Upload encrypted FW arm64 APK
         id: upload
         if: success() && steps.final.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: FW-91-arm64-${{ steps.release.outputs.tag }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/FW-arm64.apk
+          path: ${{ runner.temp }}/FW-arm64.apk.gpg
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
