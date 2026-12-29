@@ -30,10 +30,6 @@ jobs:
       sized: ${{ steps.final.outputs.metrics }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - name: Check delivery secret before compiling
-        env:
-          PASSWORD: ${{ secrets.FW_APK_PASSWORD }}
-        run: test -n "$PASSWORD" || { echo '::error::Set FW_APK_PASSWORD'; exit 1; }
       - name: Reclaim hosted runner disk and install space check
         shell: bash
         run: |
@@ -226,20 +222,13 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Encrypt verified APK before artifact upload
-        env:
-          PASSWORD: ${{ secrets.FW_APK_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -n "$PASSWORD" || { echo '::error::Set FW_APK_PASSWORD to encrypt APK'; exit 1; }
-          printf '%s' "$PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --compress-algo none --output "$RUNNER_TEMP/FW-arm64.apk.gpg" "$RUNNER_TEMP/FW-arm64.apk"
-      - name: Upload encrypted FW arm64 APK
+      - name: Upload signed FW arm64 APK
         id: upload
-        if: success() && steps.final.outcome == 'success'
+        if: success() && steps.final.outcome == 'success' && github.event.repository.private
         uses: actions/upload-artifact@v4
         with:
           name: FW-91-arm64-${{ steps.release.outputs.tag }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/FW-arm64.apk.gpg
+          path: ${{ runner.temp }}/FW-arm64.apk
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
